@@ -1,0 +1,2 @@
+# Preserve the line endings of the corresponding-source archive for git apply.
+Developer/Settings-and-recovery-0.2.4.patch -text

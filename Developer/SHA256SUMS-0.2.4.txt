@@ -1,0 +1,4 @@
+7cbc8e2fb6254d1387f632d184cc7586b87eae8788b0bac3a8544da0ce3be5bf  BG3-Xbox-Mod-Manager-0.2.4.zip
+96619fd3fb3388fbf906288f772e98b1afc9609ff926f31d975e14d15fb1dbc6  BG3-Xbox-PC-Corresponding-Source-0.2.4.zip
+54d20af3639cd18f7eed3cd34e3e1d0dff47a0291dc664686f589a59486b35fe  App/Payload/BG3ScriptExtender.dll
+a663c84710aa2ea284a63edeefeaf15fddac4cdcbc3ce8f41348dbcdbe701cd3  App/BG3ModManager.dll

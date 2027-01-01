@@ -1,0 +1,32 @@
+{
+  "packageVersion": "0.2.4",
+  "baseSourceVersion": "0.2.3",
+  "minimumMicrosoftPackage": "1.8.907.0",
+  "minimumEngineBuild": 7445165,
+  "validation": {
+    "build": "succeeded",
+    "dotnetSdk": "8.0.425",
+    "automatedChecksPassed": 51,
+    "desktopSettingsRoundTrip": true,
+    "desktopRecoveryChecked": true,
+    "date": "2027-01-01",
+    "launchMicrosoftPackage": "1.8.910.0",
+    "engine": "4.1.1.7631656",
+    "renderer": "DX11",
+    "unchangedRuntimeChecked": [
+      "v33 loaded",
+      "MCM opened",
+      "existing modded save loaded"
+    ],
+    "unverified": [
+      "Xbox achievement delivery",
+      "Trials of Tav start crash",
+      "multiplayer",
+      "future builds"
+    ]
+  },
+  "binaries": {
+    "BG3ScriptExtender.dll": "54d20af3639cd18f7eed3cd34e3e1d0dff47a0291dc664686f589a59486b35fe",
+    "BG3ModManager.dll": "a663c84710aa2ea284a63edeefeaf15fddac4cdcbc3ce8f41348dbcdbe701cd3"
+  }
+}

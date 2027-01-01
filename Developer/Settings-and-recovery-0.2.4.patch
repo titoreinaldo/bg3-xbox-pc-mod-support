@@ -1,0 +1,479 @@
+diff --git a/Build-Manager.ps1 b/Build-Manager.ps1
+index 56314ebaee91bf97881d3d4c95e83ec325a2f4f2..90a5f409207e8de050229f2e5f2ac4ab8115c82b 100644
+--- a/Build-Manager.ps1
++++ b/Build-Manager.ps1
+@@ -5,8 +5,8 @@ param(
+ )
+ $ErrorActionPreference = 'Stop'
+ $source = Join-Path $PSScriptRoot 'Source\BG3ModManager'
+-if (!(Test-Path -LiteralPath (Join-Path $PlayerApp 'LSLib.dll'))) { throw 'PlayerApp must point to the extracted 0.2.0 App folder.' }
+-& $DotNet publish (Join-Path $source 'src\GUI\GUI.csproj') -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false "-p:SolutionDir=$source\" "-p:BG3MMReleaseLibraries=$PlayerApp" "-p:OutputPath=$Output\obj-output\" "-p:PublishDir=$Output\App\" --nologo
++if (!(Test-Path -LiteralPath (Join-Path $PlayerApp 'LSLib.dll'))) { throw 'PlayerApp must point to the extracted 0.2.4 App folder.' }
++& $DotNet publish (Join-Path $source 'src\GUI\GUI.csproj') -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false "-p:PathMap=$source=/_/BG3ModManager" "-p:SolutionDir=$source\" "-p:BG3MMReleaseLibraries=$PlayerApp" "-p:OutputPath=$Output\obj-output\" "-p:PublishDir=$Output\App\" --nologo
+ if ($LASTEXITCODE -ne 0) { throw 'Manager build failed.' }
+ Copy-Item -LiteralPath (Join-Path $PlayerApp 'Ijwhost.dll') -Destination (Join-Path $Output 'App\Ijwhost.dll')
+ foreach ($name in @('_Lib','Payload','THIRD PARTY NOTICES.txt')) {
+diff --git a/Source/BG3ModManager/src/GUI/Program.cs b/Source/BG3ModManager/src/GUI/Program.cs
+index 3b21937d5d65e3bb9d7d48e8dc1a78b186be0da4..6d4b346baae0ef0b544225c1985c452d7437f9ab 100644
+--- a/Source/BG3ModManager/src/GUI/Program.cs
++++ b/Source/BG3ModManager/src/GUI/Program.cs
+@@ -1,30 +1,32 @@
+-﻿using DivinityModManager.Util.ScreenReader;
+-
+-using System.Reflection;
+-using System.Windows;
+-
+-namespace DivinityModManager;
+-
+-internal class Program
+-{
++﻿using DivinityModManager.Util;
++using DivinityModManager.Util.ScreenReader;
++using System.Windows.Input;
++
++using System.Reflection;
++using System.Windows;
++
++namespace DivinityModManager;
++
++internal class Program
++{
+ 	private static SplashScreen _splash;
+ 	private static string _libDirectory;
+ 
+ 	private static Assembly ResolveAssembly(object sender, ResolveEventArgs args)
+ 	{
+-		var assyName = new AssemblyName(args.Name);
+-
+-		var newPath = Path.Combine(_libDirectory, assyName.Name);
+-		if (!newPath.EndsWith(".dll"))
+-		{
+-			newPath += ".dll";
+-		}
+-
+-		if (File.Exists(newPath))
+-		{
+-			var assy = Assembly.LoadFile(newPath);
+-			return assy;
+-		}
++		var assyName = new AssemblyName(args.Name);
++
++		var newPath = Path.Combine(_libDirectory, assyName.Name);
++		if (!newPath.EndsWith(".dll"))
++		{
++			newPath += ".dll";
++		}
++
++		if (File.Exists(newPath))
++		{
++			var assy = Assembly.LoadFile(newPath);
++			return assy;
++		}
+ 		return null;
+ 	}
+ 
+@@ -32,23 +34,51 @@ internal class Program
+ 	{
+ 		//CrossSpeakManager: Make sure to always call the Close() method before your application closes.
+ 		Services.ScreenReader?.Close();
+-	}
+-
+-	[STAThread]
+-	static void Main(string[] args)
++	}
++
++	[STAThread]
++	static void Main(string[] args)
+ 	{
+ 		_libDirectory = Path.Join(AppDomain.CurrentDomain.BaseDirectory, "_Lib");
+ 		AppDomain.CurrentDomain.AssemblyResolve += ResolveAssembly;
+-
+-		_splash = new SplashScreen("Resources/BG3MMSplashScreen.png");
+-		_splash.Show(false, false);
+-
+-		var app = new App
+-		{
+-			Splash = _splash
+-		};
+-		app.Exit += OnAppExit;
+-		app.InitializeComponent();
++
++		if (Array.Exists(args, arg => string.Equals(arg, "--recover", StringComparison.OrdinalIgnoreCase))
++			|| (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
++		{
++			const string title = "BG3 Xbox Mod Manager recovery";
++			var answer = MessageBox.Show(
++				"Back up and reset this copy's desktop preferences and keyboard shortcuts?\n\n"
++				+ "The manager will move settings.json and keybindings.json to a new recovery folder under App\\Data. "
++				+ "Game files, mod order, saves and SetupBackups stay in place.\n\n"
++				+ "Yes resets preferences. No starts normally. Cancel exits.",
++				title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
++			if (answer == MessageBoxResult.Cancel) return;
++			if (answer == MessageBoxResult.Yes)
++			{
++				try
++				{
++					var backup = XboxPcSettings.ResetPreferences(AppContext.BaseDirectory);
++					MessageBox.Show(backup == null ? "No saved preferences were found. Starting normally."
++						: "Previous preferences were saved in\n" + backup, title, MessageBoxButton.OK, MessageBoxImage.Information);
++				}
++				catch (Exception ex)
++				{
++					MessageBox.Show("Could not reset preferences. Close other copies and check that this folder is writable.\n\n"
++						+ ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
++					return;
++				}
++			}
++		}
++
++		_splash = new SplashScreen("Resources/BG3MMSplashScreen.png");
++		_splash.Show(false, false);
++
++		var app = new App
++		{
++			Splash = _splash
++		};
++		app.Exit += OnAppExit;
++		app.InitializeComponent();
+ 		app.Run();
+-	}
+-}
++	}
++}
+diff --git a/Source/BG3ModManager/src/GUI/Util/XboxPcPaths.cs b/Source/BG3ModManager/src/GUI/Util/XboxPcPaths.cs
+index af1b5765ea150131b2f2752cbe5f98c12aeed655..e69ba93983a6ec9c07a34005c7cfea893047a32b 100644
+--- a/Source/BG3ModManager/src/GUI/Util/XboxPcPaths.cs
++++ b/Source/BG3ModManager/src/GUI/Util/XboxPcPaths.cs
+@@ -11,7 +11,7 @@ public static class XboxPcPaths
+ {
+     public const string Family = "LarianStudiosGamesLtd.baldurssgate3_551z37b1dechw";
+     public const string PackageVersion = "1.8.907.0";
+-    public const string ReleaseUrl = "https://github.com/tito-reinaldo/bg3-xbox-pc-mod-support/releases";
++    public const string ReleaseUrl = "https://github.com/titoreinaldo/bg3-xbox-pc-mod-support/releases";
+     public static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+         "Packages", Family, "LocalCache", "Local");
+     public static string Mods => Path.Combine(Cache, "Mods");
+diff --git a/Source/BG3ModManager/src/GUI/Util/XboxPcSettings.cs b/Source/BG3ModManager/src/GUI/Util/XboxPcSettings.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9a3ec608c44f5e9297bca7c885c6aebfc297a94
+--- /dev/null
++++ b/Source/BG3ModManager/src/GUI/Util/XboxPcSettings.cs
+@@ -0,0 +1,117 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using System.Text;
++using Newtonsoft.Json;
++using Newtonsoft.Json.Converters;
++using Newtonsoft.Json.Linq;
++
++namespace DivinityModManager.Util;
++
++// Manager-owned preferences and explicit Script Extender exports only.
++// Never touch a profile, load order or setup record here.
++public static class XboxPcSettings
++{
++    private static JObject ReadObject(string text)
++    {
++        using var input = new StringReader(text);
++        using var reader = new JsonTextReader(input) { DateParseHandling = DateParseHandling.None };
++        var result = JObject.Load(reader, new JsonLoadSettings
++        {
++            DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
++        });
++        while (reader.Read())
++            if (reader.TokenType != JsonToken.Comment)
++                throw new JsonReaderException("Unexpected content after the settings object.");
++        return result;
++    }
++
++    private static JProperty FindSetting(JObject obj, string name)
++    {
++        var matches = obj.Properties().Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
++        if (matches.Length > 1) throw new InvalidDataException("Multiple entries for " + name + ". Keep one before saving.");
++        return matches.SingleOrDefault();
++    }
++
++    private static void WriteSetting(JObject obj, string name, JToken value)
++    {
++        var stored = FindSetting(obj, name);
++        if (stored != null && stored.Name != name) stored.Remove();
++        obj[name] = value.DeepClone();
++    }
++
++    public static void Export(string path, object model, bool exportDefaults, bool updater)
++    {
++        ArgumentNullException.ThrowIfNull(model);
++        if (!Path.IsPathFullyQualified(path))
++            throw new InvalidOperationException("Select the Xbox game folder before saving settings.");
++        var fileName = updater ? "ScriptExtenderUpdaterConfig.json" : "ScriptExtenderSettings.json";
++        if (!string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase))
++            throw new InvalidOperationException("Unexpected Script Extender settings file.");
++
++        XboxPcSetup.RejectLink(path);
++        var original = File.Exists(path) ? ReadObject(File.ReadAllText(path)) : null;
++        var saved = (JObject)original?.DeepClone() ?? new JObject();
++        var serializer = new JsonSerializerSettings
++        {
++            DefaultValueHandling = DefaultValueHandling.Include,
++            Converters = { new StringEnumConverter() }
++        };
++        var full = ReadObject(JsonConvert.SerializeObject(model, serializer));
++        serializer.DefaultValueHandling = DefaultValueHandling.Ignore;
++        var sparse = exportDefaults ? full : ReadObject(JsonConvert.SerializeObject(model, serializer));
++
++        // A default is still an explicit change if the file contains an override.
++        // Leave unknown keys, arrays and nested objects exactly as the player set them.
++        foreach (var property in full.Properties())
++        {
++            if (!sparse.ContainsKey(property.Name) && (updater || property.Name != "EnableAchievements")
++                && FindSetting(saved, property.Name) == null) continue;
++            WriteSetting(saved, property.Name, property.Value);
++        }
++
++        if (updater)
++        {
++            WriteSetting(saved, "DebugLoadSE", true);
++            WriteSetting(saved, "DisableUpdates", true);
++        }
++
++        // Preserve the original bytes and the setup undo hash for a no-op save.
++        if (JToken.DeepEquals(saved, original)) return;
++        XboxPcSetup.AtomicWrite(path, Encoding.UTF8.GetBytes(saved.ToString(Formatting.Indented)));
++    }
++
++    public static string ResetPreferences(string app)
++    {
++        var data = Path.Combine(app, "Data");
++        var files = new[] { "settings.json", "keybindings.json" }
++            .Where(name => File.Exists(Path.Combine(data, name))).ToArray();
++        if (files.Length == 0) return null;
++        // OneDrive also uses reparse points for ordinary synced folders.
++        // Only reject an actual link or junction in the manager data path.
++        if (new DirectoryInfo(data).LinkTarget != null)
++            throw new IOException("The Data folder is a link. Back up your preferences manually.");
++        var backup = Path.Combine(data, "Recovery-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")
++            + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
++        Directory.CreateDirectory(backup);
++        var moved = new Stack<string>();
++        try
++        {
++            foreach (var name in files)
++            {
++                var source = Path.Combine(data, name);
++                if (new FileInfo(source).LinkTarget != null)
++                    throw new IOException("A preferences file is a link. Back it up manually.");
++                File.Move(source, Path.Combine(backup, name));
++                moved.Push(name);
++            }
++        }
++        catch
++        {
++            foreach (var name in moved) File.Move(Path.Combine(backup, name), Path.Combine(data, name));
++            throw;
++        }
++        return backup;
++    }
++}
+diff --git a/Source/BG3ModManager/src/GUI/Util/XboxPcSetup.cs b/Source/BG3ModManager/src/GUI/Util/XboxPcSetup.cs
+index 232b641e8e8647f60ae7749157105d0c4f8cae82..c60b96da8d1359efcada6b07d63c106e5f4f0451 100644
+--- a/Source/BG3ModManager/src/GUI/Util/XboxPcSetup.cs
++++ b/Source/BG3ModManager/src/GUI/Util/XboxPcSetup.cs
+@@ -42,7 +42,7 @@ public static class XboxPcSetup
+     private static string RecordPath(string state) => Path.Combine(state, "setup.json");
+     private static void WriteRecord(string state, Record record) => AtomicWrite(RecordPath(state), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, JsonOptions)));
+     public static Record ReadRecord(string state) => File.Exists(RecordPath(state)) ? JsonSerializer.Deserialize<Record>(File.ReadAllText(RecordPath(state))) : null;
+-    private static void AtomicWrite(string destination, byte[] bytes)
++    internal static void AtomicWrite(string destination, byte[] bytes)
+     {
+         var temp = destination + ".bg3setup-" + Guid.NewGuid().ToString("N") + ".tmp";
+         try { File.WriteAllBytes(temp, bytes); File.Move(temp, destination, true); }
+@@ -97,7 +97,7 @@ public static class XboxPcSetup
+         using (var writer = XmlWriter.Create(output, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true })) xml.Save(writer);
+         return output.ToArray();
+     }
+-    private static void RejectLink(string path)
++    internal static void RejectLink(string path)
+     {
+         for (var current = Path.GetFullPath(path); current != null; current = Path.GetDirectoryName(current))
+             if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+diff --git a/Source/BG3ModManager/src/GUI/ViewModels/MainWindowViewModel.cs b/Source/BG3ModManager/src/GUI/ViewModels/MainWindowViewModel.cs
+index e31695ad79267fb6450c801e4690fb3faa7f53cd..7277ab2cbe4986a2f12419aae66a2b5d04440ca5 100644
+--- a/Source/BG3ModManager/src/GUI/ViewModels/MainWindowViewModel.cs
++++ b/Source/BG3ModManager/src/GUI/ViewModels/MainWindowViewModel.cs
+@@ -4506,7 +4506,7 @@ public partial class MainWindowViewModel : BaseHistoryViewModel, IActivatableVie
+ 		var productName = ((AssemblyProductAttribute)Attribute.GetCustomAttribute(assembly, typeof(AssemblyProductAttribute), false)).Product;
+ 		AppTitle = productName;
+ 		Version = assembly.GetName().Version;
+-		Title = "BG3 Xbox Mod Manager - Experimental 0.2.0";
++		Title = "BG3 Xbox Mod Manager - Experimental 0.2.4";
+ 		AutoUpdater.InstalledVersion = Version;
+ 		AutoUpdater.AppTitle = Title;
+ 		InitializeXboxCommands();
+diff --git a/Source/BG3ModManager/src/GUI/ViewModels/SettingsWindowViewModel.cs b/Source/BG3ModManager/src/GUI/ViewModels/SettingsWindowViewModel.cs
+index efca87bbb190ed5dd709209fbd3754d6985027d5..529928bab2a4479b889781927b4a2b61fd00f1e8 100644
+--- a/Source/BG3ModManager/src/GUI/ViewModels/SettingsWindowViewModel.cs
++++ b/Source/BG3ModManager/src/GUI/ViewModels/SettingsWindowViewModel.cs
+@@ -7,9 +7,6 @@ using DivinityModManager.Views;
+ 
+ using DynamicData.Binding;
+ 
+-using Newtonsoft.Json;
+-using Newtonsoft.Json.Linq;
+-
+ using System.ComponentModel;
+ using System.Diagnostics;
+ using System.Windows;
+@@ -105,19 +102,6 @@ public class SettingsWindowViewModel : ReactiveObject
+ 
+ 	private readonly ScriptExtenderUpdateVersion _emptyVersion = new();
+ 
+-	private readonly JsonSerializerSettings _jsonConfigExportSettings = new()
+-	{
+-		Formatting = Formatting.Indented,
+-		DefaultValueHandling = DefaultValueHandling.IgnoreAndPopulate,
+-		MissingMemberHandling = MissingMemberHandling.Ignore,
+-		Error = delegate (object sender, Newtonsoft.Json.Serialization.ErrorEventArgs args)
+-		{
+-			DivinityApp.Log(args.ErrorContext.Error.Message);
+-			args.ErrorContext.Handled = true;
+-		},
+-		Converters = [new Newtonsoft.Json.Converters.StringEnumConverter()]
+-	};
+-
+ 	public void ShowAlert(string message, AlertType alertType = AlertType.Info, int timeout = 0)
+ 	{
+ 		DivinityApp.Log(message);
+@@ -278,12 +262,8 @@ public class SettingsWindowViewModel : ReactiveObject
+ 		var outputFile = Path.Join(gameExeDirectory, DivinityApp.EXTENDER_CONFIG_FILE);
+ 		try
+ 		{
+-			_jsonConfigExportSettings.DefaultValueHandling = ExtenderSettings.ExportDefaultExtenderSettings ? DefaultValueHandling.Include : DefaultValueHandling.Ignore;
+-			var merged = File.Exists(outputFile) ? JObject.Parse(File.ReadAllText(outputFile)) : new JObject();
+-			merged.Merge(JObject.Parse(JsonConvert.SerializeObject(Settings.ExtenderSettings, _jsonConfigExportSettings)));
+-			var contents = merged.ToString(Formatting.Indented);
+-			File.WriteAllText(outputFile, contents);
+-			DivinityApp.Log($"ExtenderUpdaterSettings differs? {ExtenderUpdaterSettings == Settings.ExtenderUpdaterSettings}");
++			XboxPcPaths.ValidateGame(gameExeDirectory);
++			XboxPcSettings.Export(outputFile, Settings.ExtenderSettings, ExtenderSettings.ExportDefaultExtenderSettings, false);
+ 			ShowAlert($"Saved Script Extender settings to '{outputFile}'", AlertType.Success, 20);
+ 			return true;
+ 		}
+@@ -300,13 +280,8 @@ public class SettingsWindowViewModel : ReactiveObject
+ 		var outputFile = Path.Join(gameExeDirectory, DivinityApp.EXTENDER_UPDATER_CONFIG_FILE);
+ 		try
+ 		{
+-			_jsonConfigExportSettings.DefaultValueHandling = ExtenderSettings.ExportDefaultExtenderSettings ? DefaultValueHandling.Include : DefaultValueHandling.Ignore;
+-			var merged = File.Exists(outputFile) ? JObject.Parse(File.ReadAllText(outputFile)) : new JObject();
+-			merged.Merge(JObject.Parse(JsonConvert.SerializeObject(ExtenderUpdaterSettings, _jsonConfigExportSettings)));
+-			merged["DebugLoadSE"] = true;
+-			merged["DisableUpdates"] = true;
+-			var contents = merged.ToString(Formatting.Indented);
+-			File.WriteAllText(outputFile, contents);
++			XboxPcPaths.ValidateGame(gameExeDirectory);
++			XboxPcSettings.Export(outputFile, ExtenderUpdaterSettings, ExtenderSettings.ExportDefaultExtenderSettings, true);
+ 
+ 			Main.UpdateExtender(true);
+ 
+diff --git a/Tests/Program.cs b/Tests/Program.cs
+index 1d96d9f37ced01d0004df8af2d477296776726a0..b8f74ae6122cd14bf2c09c66bbfdd7e9957a199b 100644
+--- a/Tests/Program.cs
++++ b/Tests/Program.cs
+@@ -71,4 +71,83 @@ Reject(() => XboxPcSetup.EnableMcm(Encoding.UTF8.GetBytes("<!DOCTYPE save [<!ENT
+ var noCampaign = XDocument.Parse(Encoding.UTF8.GetString(XboxPcSetup.EnableMcm(Encoding.UTF8.GetBytes(originalOrder.Replace("GustavX", "AnotherMod")))));
+ var firstNoCampaign = noCampaign.Descendants("node").First(n => (string)n.Attribute("id") == "Mods").Element("children").Elements("node").First();
+ Check(firstNoCampaign.Elements("attribute").Any(a => (string)a.Attribute("id") == "UUID" && (string)a.Attribute("value") == XboxPcSetup.McmUuid), "MCM precedes dependent mods when no base campaign entry exists");
++var runtimeConfig = Path.Combine(game, "ScriptExtenderSettings.json");
++var updaterConfig = Path.Combine(game, "ScriptExtenderUpdaterConfig.json");
++var configModel = new ExportFixture();
++const string complex = """{"EnableAchievements":false,"DeveloperMode":true,"EnableLogging":true,"Custom":{"date":"2026-01-01T00:00:00.000Z","array":[1,1,2],"flag":null}}""";
++File.WriteAllText(runtimeConfig, complex);
++XboxPcSettings.Export(runtimeConfig, configModel, false, false);
++JsonNode SavedConfig() => JsonNode.Parse(File.ReadAllText(runtimeConfig));
++Check(SavedConfig()["EnableAchievements"].GetValue<bool>(), "Achievements persist when changed to the model default");
++Check(!SavedConfig()["DeveloperMode"].GetValue<bool>() && !SavedConfig()["EnableLogging"].GetValue<bool>(), "Previous overrides can be turned off");
++Check(JsonNode.DeepEquals(SavedConfig()["Custom"], JsonNode.Parse(complex)["Custom"]), "Unknown nested configuration and date strings survive");
++Check(!SavedConfig().AsObject().ContainsKey("CreateConsole"), "Unspecified defaults are omitted");
++configModel.EnableAchievements = false;
++configModel.DeveloperMode = true;
++XboxPcSettings.Export(runtimeConfig, configModel, false, false);
++Check(!SavedConfig()["EnableAchievements"].GetValue<bool>() && SavedConfig()["DeveloperMode"].GetValue<bool>(), "Achievements can also be disabled and developer mode enabled");
++XboxPcSettings.Export(runtimeConfig, configModel, true, false);
++Check(!SavedConfig()["CreateConsole"].GetValue<bool>(), "Explicit export of all defaults is honored");
++var hash = XboxPcSetup.Hash(runtimeConfig);
++XboxPcSettings.Export(runtimeConfig, configModel, true, false);
++Check(hash == XboxPcSetup.Hash(runtimeConfig), "Repeated export is stable");
++const string unchanged = """{ "EnableAchievements":false, "DeveloperMode":true, "Other":4 }""";
++File.WriteAllText(runtimeConfig, unchanged);
++XboxPcSettings.Export(runtimeConfig, configModel, false, false);
++Check(File.ReadAllText(runtimeConfig) == unchanged, "No-op save preserves exact file bytes for undo");
++File.WriteAllText(runtimeConfig, """{"enableachievements":true}""");
++XboxPcSettings.Export(runtimeConfig, configModel, false, false);
++Check(!SavedConfig().AsObject().ContainsKey("enableachievements") && !SavedConfig()["EnableAchievements"].GetValue<bool>(), "Mixed-case setting normalized once");
++foreach (var malformed in new[] { "{", "[]", "null", """{"K":1,"K":2}""", "{}{}", """{"EnableAchievements":false,"enableAchievements":true}""" })
++{
++    File.WriteAllText(runtimeConfig, malformed);
++    Reject(() => XboxPcSettings.Export(runtimeConfig, configModel, false, false), "Invalid or ambiguous config rejected");
++    Check(File.ReadAllText(runtimeConfig) == malformed, "Rejected config remains byte-for-byte unchanged");
++}
++Reject(() => XboxPcSettings.Export(orderPath, configModel, true, false), "Settings cannot overwrite a profile");
++Reject(() => XboxPcSettings.Export("ScriptExtenderSettings.json", configModel, false, false), "No unconfigured relative export");
++File.WriteAllText(updaterConfig, """{"TargetVersion":"old","IPv4Only":true,"DebugLoadSE":false,"DisableUpdates":false,"UserOption":3}""");
++XboxPcSettings.Export(updaterConfig, new UpdateFixture(), false, true);
++var afterUpdate = JsonNode.Parse(File.ReadAllText(updaterConfig));
++Check(afterUpdate["TargetVersion"].GetValue<string>() == "" && !afterUpdate["IPv4Only"].GetValue<bool>(), "Updater overrides can be cleared");
++Check(afterUpdate["DebugLoadSE"].GetValue<bool>() && afterUpdate["DisableUpdates"].GetValue<bool>() && afterUpdate["UserOption"].GetValue<int>() == 3, "Xbox local updater settings and unknown values preserved");
++File.WriteAllText(updaterConfig, """{"debugloadse":false,"disableupdates":false}""");
++XboxPcSettings.Export(updaterConfig, new UpdateFixture(), false, true);
++var canonicalUpdate = JsonNode.Parse(File.ReadAllText(updaterConfig)).AsObject();
++Check(canonicalUpdate.Count == 2 && canonicalUpdate["DebugLoadSE"].GetValue<bool>() && canonicalUpdate["DisableUpdates"].GetValue<bool>(), "Updater keys normalized without duplicates");
++var app = Path.Combine(root, "RecoveryTest");
++var dataDir = Path.Combine(app, "Data");
++Check(XboxPcSettings.ResetPreferences(app) == null, "Nothing to reset on a fresh install");
++Directory.CreateDirectory(dataDir);
++Directory.CreateDirectory(Path.Combine(app, "SetupBackups"));
++var recordPath = Path.Combine(app, "SetupBackups", "setup.json");
++File.WriteAllText(recordPath, "keep setup record");
++File.WriteAllText(Path.Combine(dataDir, "settings.json"), "{bad");
++File.WriteAllText(Path.Combine(dataDir, "keybindings.json"), "custom keys");
++File.WriteAllText(Path.Combine(dataDir, "keybindings-default.json"), "keep defaults");
++var prefCopy = XboxPcSettings.ResetPreferences(app);
++Check(File.ReadAllText(Path.Combine(prefCopy, "settings.json")) == "{bad" && File.ReadAllText(Path.Combine(prefCopy, "keybindings.json")) == "custom keys", "Recovery retains both original preferences");
++Check(!File.Exists(Path.Combine(dataDir, "settings.json")) && !File.Exists(Path.Combine(dataDir, "keybindings.json")), "Manager can start with new preferences");
++Check(File.ReadAllText(recordPath) == "keep setup record" && File.ReadAllText(Path.Combine(dataDir, "keybindings-default.json")) == "keep defaults" && before[orderPath] == XboxPcSetup.Hash(orderPath), "Recovery preserves setup backups, defaults and profile order");
++File.WriteAllText(Path.Combine(dataDir, "settings.json"), "again");
++var secondCopy = XboxPcSettings.ResetPreferences(app);
++Check(prefCopy != secondCopy && File.ReadAllText(Path.Combine(prefCopy, "settings.json")) == "{bad", "Repeated recovery preserves earlier backups");
++File.WriteAllText(config, configText.Replace("1.8.907.0", "1.8.910.0"));
++XboxPcPaths.ValidateGame(game);
++Check(true, "Current Microsoft Store package 1.8.910.0 passes the version check");
+ Console.WriteLine($"All {count} checks passed. Fixture retained: {root}");
++
++class ExportFixture
++{
++    [System.ComponentModel.DefaultValue(true)] public bool EnableAchievements { get; set; } = true;
++    [System.ComponentModel.DefaultValue(false)] public bool DeveloperMode { get; set; }
++    [System.ComponentModel.DefaultValue(false)] public bool EnableLogging { get; set; }
++    [System.ComponentModel.DefaultValue(false)] public bool CreateConsole { get; set; }
++}
++
++class UpdateFixture
++{
++    [System.ComponentModel.DefaultValue("")] public string TargetVersion { get; set; } = "";
++    [System.ComponentModel.DefaultValue(false)] public bool IPv4Only { get; set; }
++    [System.ComponentModel.DefaultValue(false)] public bool DisableUpdates { get; set; }
++}
+diff --git a/Tests/SetupTests.csproj b/Tests/SetupTests.csproj
+index 0e4590912c85b6993983dd8887875fe0e7866c8e..d09bea37a46f157e37b8ece670b6a800b1a3a3d9 100644
+--- a/Tests/SetupTests.csproj
++++ b/Tests/SetupTests.csproj
+@@ -2,6 +2,8 @@
+   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+   <ItemGroup>
+     <Compile Include="Program.cs" />
++    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
++    <Compile Include="../Source/BG3ModManager/src/GUI/Util/XboxPcSettings.cs" Link="XboxPcSettings.cs" />
+     <Compile Include="../Source/BG3ModManager/src/GUI/Util/XboxPcPaths.cs" Link="XboxPcPaths.cs" />
+     <Compile Include="../Source/BG3ModManager/src/GUI/Util/XboxPcSetup.cs" Link="XboxPcSetup.cs" />
+   </ItemGroup>
