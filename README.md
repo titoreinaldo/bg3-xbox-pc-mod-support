@@ -6,7 +6,7 @@ This unofficial build of BG3 Mod Manager detects your Xbox PC game and mod profi
 
 **0.2.4** fixes settings that stayed on their previous value, including **Enable Achievements**, and adds a way to recover desktop preferences if the manager stops opening.
 
-If you use Nexus, follow the [0.2.3 base and 0.2.4 update instructions](Developer/NEXUS-0.2.4.md). The GitHub player ZIP includes the complete app.
+**New users need only the full 0.2.4 ZIP.** The small update on Nexus is optional for existing 0.2.3 users. [Choose the right file](Developer/NEXUS-0.2.4.md).
 
 ## Upgrade from 0.2.3
 
@@ -50,7 +50,7 @@ The manager passed **51 automated checks** plus desktop recovery and settings te
 - Volitio/AtilioA: Mod Configuration Menu, AGPLv3 plus component/font notices.
 - Xbox integration and packaging: tito-reinaldo, with AI coding assistance.
 
-This is not an official release or endorsement by those authors, Larian or Microsoft. Downloads are free. [Nexus packaging and Donation Points notice correction](Developer/NEXUS-0.2.4.md). Component notices remain in **App/THIRD PARTY NOTICES.txt** and **LICENSE.txt**.
+This is not an official release or endorsement by those authors, Larian or Microsoft. Downloads are free. The [Nexus listing](Developer/NEXUS-0.2.4.md) is opted out of Donation Points. Component notices remain in **App/THIRD PARTY NOTICES.txt** and **LICENSE.txt**.
 
 The [release](https://github.com/titoreinaldo/bg3-xbox-pc-mod-support/releases/tag/v0.2.4) includes full corresponding source and build instructions. GitHub's automatic Code/tag ZIPs are not the complete source package. See [BUILDING.md](BUILDING.md).
 
